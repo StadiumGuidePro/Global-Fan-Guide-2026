@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <title>2026 World Cup - Global Fan Guide</title>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <style>
+        :root { --primary-blue: #1a73e8; --metro-red: #e53935; --light-bg: #f8f9fa; }
+        body { margin: 0; padding: 0; font-family: 'Roboto', sans-serif; background: var(--light-bg); overflow-x: hidden; }
+        
+        /* Lang Switcher - Now with horizontal scroll for many flags */
+        .lang-switcher { 
+            background: #ffffff; padding: 12px; display: flex; overflow-x: auto; 
+            gap: 10px; border-bottom: 2px solid #ddd; -webkit-overflow-scrolling: touch;
+            position: sticky; top: 0; z-index: 1000;
+        }
+        .lang-btn { 
+            padding: 8px 16px; font-size: 13px; border-radius: 25px; border: 1px solid #ddd; 
+            background: white; white-space: nowrap; cursor: pointer; font-weight: bold;
+            display: flex; align-items: center; gap: 5px;
+        }
+        .lang-btn.active { background: var(--primary-blue); color: white; border-color: var(--primary-blue); }
+
+        #map { height: 40vh; width: 100%; border-bottom: 4px solid var(--primary-blue); }
+        .ui-container { padding: 15px; max-width: 600px; margin: auto; }
+        .section-label { font-size: 11px; font-weight: bold; color: #666; margin: 15px 0 8px 5px; display: block; text-transform: uppercase; }
+        .btn-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(95px, 1fr)); gap: 8px; margin-bottom: 15px; }
+        .poi-grid { grid-template-columns: 1fr 1fr; }
+        
+        button { background: white; border: 1px solid #ddd; padding: 12px 4px; border-radius: 8px; font-size: 11px; font-weight: bold; cursor: pointer; min-height: 50px; transition: 0.2s; }
+        button:active, button.active-btn { background: var(--primary-blue); color: white; border-color: #0d47a1; }
+        
+        .metro-text { color: var(--metro-red) !important; font-weight: bold; }
+        .footer { text-align: center; font-size: 10px; color: #999; padding: 30px; line-height: 1.5; }
+        
+        /* Hide scrollbar for cleaner look */
+        .lang-switcher::-webkit-scrollbar { display: none; }
+    </style>
+</head>
+<body>
+
+<div class="lang-switcher">
+    <button class="lang-btn active" onclick="setLanguage('en')">English 🇺🇸</button>
+    <button class="lang-btn" onclick="setLanguage('es')">Español 🇲🇽</button>
+    <button class="lang-btn" onclick="setLanguage('pt')">Português 🇧🇷</button>
+    <button class="lang-btn" onclick="setLanguage('fr')">Français 🇫🇷</button>
+    <button class="lang-btn" onclick="setLanguage('de')">Deutsch 🇩🇪</button>
+    <button class="lang-btn" onclick="setLanguage('it')">Italiano 🇮🇹</button>
+    <button class="lang-btn" onclick="setLanguage('ar')">العربية 🇸🇦</button>
+    <button class="lang-btn" onclick="setLanguage('jp')">日本語 🇯🇵</button>
+    <button class="lang-btn" onclick="setLanguage('kr')">한국어 🇰🇷</button>
+    <button class="lang-btn" onclick="setLanguage('nl')">Nederlands 🇳🇱</button>
+    <button class="lang-btn" onclick="setLanguage('sv')">Svenska 🇸🇪</button>
+    <button class="lang-btn" onclick="setLanguage('mk')">MK/SRB 🇲🇰</button>
+</div>
+
+<div class="top-banner" style="background:var(--primary-blue); color:white; padding:10px; text-align:center; font-size:12px; font-weight:bold;" id="banner-text">Travel & Safety Information</div>
+<div id="map"></div>
+
+<div class="ui-container">
+    <span class="section-label" id="label-country">1. Filter Country:</span>
+    <div class="btn-grid" id="country-filters">
+        <button onclick="filterByCountry('all')" id="btn-all" class="active-btn">All</button>
+        <button onclick="filterByCountry('USA')">USA</button>
+        <button onclick="filterByCountry('CAN')">Canada</button>
+        <button onclick="filterByCountry('MEX')">Mexico</button>
+    </div>
+
+    <span class="section-label" id="label-city">2. Select Host City:</span>
+    <div class="btn-grid" id="city-list"></div>
+
+    <span class="section-label" id="label-nav">3. Navigation:</span>
+    <div class="btn-grid poi-grid" id="poi-buttons"></div>
+
+    <div class="footer" id="footer-text">Unofficial Fan Guide 2026. World Cup Travel Assistant.</div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+    const translations = {
+        en: { banner: "Legal transport & safety information", country: "Filter Country:", city: "Select Host City:", nav: "Navigation:", metro: "🚇 Metro (Red)", airport: "✈️ Airport", stores: "🛍️ Stores", atm: "🏧 ATM", taxi: "🚕 Taxi", wc: "🚻 Toilets", hotel: "🏨 Hotels", medical: "🏥 Medical", alert: "Select a city first!" },
+        es: { banner: "Información de transporte y seguridad", country: "Filtrar País:", city: "Seleccionar Ciudad:", nav: "Navegación:", metro: "🚇 Metro (Rojo)", airport: "✈️ Aeropuerto", stores: "🛍️ Tiendas", atm: "🏧 Cajero", taxi: "🚕 Taxi", wc: "🚻 Baños", hotel: "🏨 Hoteles", medical: "🏥 Médico", alert: "¡Selecciona una ciudad!" },
+        pt: { banner: "Informações de transporte e segurança", country: "Filtrar País:", city: "Selecionar Cidade:", nav: "Navegação:", metro: "🚇 Metrô (Vermelho)", airport: "✈️ Aeroporto", stores: "🛍️ Lojas", atm: "🏧 Banco/ATM", taxi: "🚕 Táxi", wc: "🚻 Banheiros", hotel: "🏨 Hotéis", medical: "🏥 Médico", alert: "Selecione uma cidade primeiro!" },
+        fr: { banner: "Infos transports et sécurité", country: "Filtrer le pays:", city: "Choisir la ville:", nav: "Navigation:", metro: "🚇 Métro (Rouge)", airport: "✈️ Aéroport", stores: "🛍️ Magasins", atm: "🏧 Distributeur", taxi: "🚕 Taxi", wc: "🚻 Toilettes", hotel: "🏨 Hôtels", medical: "🏥 Médical", alert: "Choisissez une ville!" },
+        de: { banner: "Transport- und Sicherheitsinfos", country: "Land filtern:", city: "Stadt wählen:", nav: "Navigation:", metro: "🚇 U-Bahn (Rot)", airport: "✈️ Flughafen", stores: "🛍️ Geschäfte", atm: "🏧 Geldautomat", taxi: "🚕 Taxi", wc: "🚻 Toiletten", hotel: "🏨 Hotels", medical: "🏥 Medizin", alert: "Wähle eine Stadt!" },
+        it: { banner: "Info trasporti e sicurezza", country: "Filtra Paese:", city: "Scegli Città:", nav: "Navigazione:", metro: "🚇 Metro (Rosso)", airport: "✈️ Aeroporto", stores: "🛍️ Negozi", atm: "🏧 Bancomat", taxi: "🚕 Taxi", wc: "🚻 Bagni", hotel: "🏨 Hotel", medical: "🏥 Medico", alert: "Scegli una città!" },
+        ar: { banner: "معلومات النقل والسلامة", country: "تصفية حسب الدولة:", city: "اختر المدينة:", nav: "التنقل:", metro: "🚇 المترو (الأحمر)", airport: "✈️ المطار", stores: "🛍️ متاجر", atm: "🏧 صراف آلي", taxi: "🚕 تاكسي", wc: "🚻 دورات مياه", hotel: "🏨 فنادق", medical: "🏥 مركز طبي", alert: "يرجى اختيار المدينة أولاً!" },
+        jp: { banner: "輸送と安全に関する情報", country: "国を絞り込む:", city: "開催都市を選択:", nav: "ナビゲーション:", metro: "🚇 地下鉄 (赤色)", airport: "✈️ 空港", stores: "🛍️ ショップ", atm: "🏧 ATM", taxi: "🚕 タクシー", wc: "🚻 トイレ", hotel: "🏨 ホテル", medical: "🏥 医療機関", alert: "最初に都市を選択してください" },
+        kr: { banner: "교통 및 안전 정보", country: "국가 필터:", city: "개최 도시 선택:", nav: "내비게이션:", metro: "🚇 지하철 (빨간색)", airport: "✈️ 공항", stores: "🛍️ 상점", atm: "🏧 ATM", taxi: "🚕 택시", wc: "🚻 화장실", hotel: "🏨 호텔", medical: "🏥 의료 센터", alert: "먼저 도시를 선택하세요!" },
+        nl: { banner: "Transport- en veiligheidsinfo", country: "Filter Land:", city: "Kies Stad:", nav: "Navigatie:", metro: "🚇 Metro (Rood)", airport: "✈️ Luchthaven", stores: "🛍️ Winkels", atm: "🏧 Pinautomaat", taxi: "🚕 Taxi", wc: "🚻 Toiletten", hotel: "🏨 Hotels", medical: "🏥 Medisch", alert: "Kies een stad!" },
+        sv: { banner: "Transport- och säkerhetsinfo", country: "Filtrera land:", city: "Välj stad:", nav: "Navigering:", metro: "🚇 Metro (Röd)", airport: "✈️ Flygplats", stores: "🛍️ Butiker", atm: "🏧 Bankomat", taxi: "🚕 Taxi", wc: "🚻 Toaletter", hotel: "🏨 Hotell", medical: "🏥 Medicinsk", alert: "Välj en stad!" },
+        mk: { banner: "Информации за транспорт и безбедност", country: "Филтрирај држава:", city: "Избери град:", nav: "Навигација:", metro: "🚇 Метро (Црвена)", airport: "✈️ Аеродром", stores: "🛍️ Продавници", atm: "🏧 Банкомат", taxi: "🚕 Такси", wc: "🚻 Тоалет", hotel: "🏨 Хотели", medical: "🏥 Медицински", alert: "Избери град прво!" }
+    };
+
+    const hosts = [
+        { city: "New York/NJ", country: "USA", coords: [40.8128, -74.0742], stadium: "MetLife Stadium", transport: "NJ Transit" },
+        { city: "Los Angeles", country: "USA", coords: [33.9535, -118.3387], stadium: "SoFi Stadium", transport: "Metro K Line" },
+        { city: "Dallas", country: "USA", coords: [32.7473, -97.0945], stadium: "AT&T Stadium", transport: "TRE Rail" },
+        { city: "Mexico City", country: "MEX", coords: [19.3029, -99.1505], stadium: "Estadio Azteca", transport: "Metro Line 2" },
+        { city: "Toronto", country: "CAN", coords: [43.6333, -79.4186], stadium: "BMO Field", transport: "TTC" },
+        { city: "Miami", country: "USA", coords: [25.9580, -80.2389], stadium: "Hard Rock Stadium", transport: "Brightline" },
+        { city: "Vancouver", country: "CAN", coords: [49.2768, -123.1084], stadium: "BC Place", transport: "SkyTrain" },
+        { city: "Monterrey", country: "MEX", coords: [25.6691, -100.2436], stadium: "Estadio BBVA", transport: "Metrorrey" },
+        { city: "Guadalajara", country: "MEX", coords: [20.6817, -103.4628], stadium: "Estadio Akron", transport: "Mi Tren" },
+        { city: "Atlanta", country: "USA", coords: [33.7553, -84.4012], stadium: "Mercedes-Benz Stadium", transport: "MARTA" },
+        { city: "Philadelphia", country: "USA", coords: [39.9008, -75.1675], stadium: "Lincoln Financial Field", transport: "SEPTA" },
+        { city: "Seattle", country: "USA", coords: [47.5952, -122.3316], stadium: "Lumen Field", transport: "Link Rail" },
+        { city: "San Francisco", country: "USA", coords: [37.4033, -121.9694], stadium: "Levi's Stadium", transport: "VTA Rail" },
+        { city: "Boston", country: "USA", coords: [42.0909, -71.2643], stadium: "Gillette Stadium", transport: "MBTA" },
+        { city: "Houston", country: "USA", coords: [29.6847, -95.4082], stadium: "NRG Stadium", transport: "METRORail" },
+        { city: "Kansas City", country: "USA", coords: [39.0489, -94.4839], stadium: "Arrowhead Stadium", transport: "Bus" }
+    ];
+
+    let currentLang = 'en';
+    let currentCity = null;
+    let markers = [];
+    const map = L.map('map').setView([37, -95], 3);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png').addTo(map);
+
+    function setLanguage(lang) {
+        currentLang = lang;
+        document.querySelectorAll('.lang-btn').forEach(b => b.classList.remove('active'));
+        event.currentTarget.classList.add('active');
+        
+        document.getElementById('banner-text').innerText = translations[lang].banner;
+        document.getElementById('label-country').innerText = translations[lang].country;
+        document.getElementById('label-city').innerText = translations[lang].city;
+        document.getElementById('label-nav').innerText = translations[lang].nav;
+        
+        renderPOIs();
+        renderCities('all');
+        displayMarkers('all');
+    }
+
+    function renderPOIs() {
+        const grid = document.getElementById('poi-buttons');
+        const t = translations[currentLang];
+        grid.innerHTML = `
+            <button onclick="navTo('metro station')" style="border-left:5px solid var(--metro-red)">${t.metro}</button>
+            <button onclick="navTo('airport')">${t.airport}</button>
+            <button onclick="navTo('supermarket')">${t.stores}</button>
+            <button onclick="navTo('atm')">${t.atm}</button>
+            <button onclick="navTo('taxi stand')">${t.taxi}</button>
+            <button onclick="navTo('public toilet')">${t.wc}</button>
+            <button onclick="navTo('hotel')">${t.hotel}</button>
+            <button onclick="navTo('hospital')">${t.medical}</button>
+        `;
+    }
+
+    function displayMarkers(f) {
+        markers.forEach(m => map.removeLayer(m));
+        markers = [];
+        const filtered = f === 'all' ? hosts : hosts.filter(h => h.country === f);
+        filtered.forEach(h => {
+            const m = L.marker(h.coords).addTo(map);
+            m.bindPopup(`<b>${h.stadium}</b><br><span class="metro-text">🚇 ${h.transport}</span>`);
+            markers.push(m);
+        });
+    }
+
+    function renderCities(f) {
+        const list = document.getElementById('city-list');
+        list.innerHTML = '';
+        const filtered = f === 'all' ? hosts : hosts.filter(h => h.country === f);
+        filtered.forEach(h => {
+            let b = document.createElement('button');
+            b.innerText = h.city;
+            b.className = 'city-btn';
+            b.onclick = () => { 
+                currentCity = h; 
+                map.setView(h.coords, 14);
+                document.querySelectorAll('.city-btn').forEach(btn => btn.classList.remove('active-btn'));
+                b.classList.add('active-btn');
+                map.invalidateSize();
+            };
+            list.appendChild(b);
+        });
+    }
+
+    function navTo(cat) {
+        if(!currentCity) { alert(translations[currentLang].alert); return; }
+        const query = encodeURIComponent(`${cat} near ${currentCity.stadium} ${currentCity.city}`);
+        window.open(`https://www.google.com/maps/search/${query}`, '_blank');
+    }
+
+    function filterByCountry(c) {
+        displayMarkers(c);
+        renderCities(c);
+        document.querySelectorAll('#country-filters button').forEach(b => b.classList.remove('active-btn'));
+        event.currentTarget.classList.add('active-btn');
+    }
+
+    setLanguage('en');
+    setTimeout(() => map.invalidateSize(), 500);
+</script>
+</body>
+</html>
